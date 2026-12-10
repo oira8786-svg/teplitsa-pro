@@ -67,6 +67,10 @@ begin
     raise exception 'Sync-tracked rows require organization_id and UUID id';
   end if;
 
+  -- Serialize change-log allocation per tenant until transaction commit. Without this,
+  -- sequence values can commit out of order and a client cursor could skip a late commit.
+  perform pg_advisory_xact_lock(hashtextextended(v_org::text, 0));
+
   insert into public.sync_change_log(
     organization_id, table_name, record_id, operation, changed_by
   ) values (v_org, TG_TABLE_NAME, v_id, v_operation, auth.uid());
