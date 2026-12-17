@@ -175,14 +175,33 @@ class MigrationManifestTests(unittest.TestCase):
         migration = MIGRATIONS_DIR / "202611190001_treatment_safety_attestation.sql"
         migration_sql = migration.read_text(encoding="utf-8")
         bundle_sql = INSTALL_BUNDLE.read_text(encoding="utf-8")
+        expected = "trim(p_source_url) !~* '^https://[^[:space:]/?#]+([/?#][^[:space:]]*)?$'"
 
-        expected = (
-            "or trim(p_source_url) !~* "
-            "'^https://[^[:space:]/?#]+([/?#][^[:space:]]*)?
-    unittest.main()
- then"
-        )
         self.assertIn(expected, migration_sql)
         self.assertIn(expected, bundle_sql)
-\nif __name__ == "__main__":
+
+    def test_sync_pull_rpc_is_tenant_scoped_bounded_and_in_install_bundle(self) -> None:
+        migration_name = "202612170001_sync_pull_rpc.sql"
+        migration = MIGRATIONS_DIR / migration_name
+        self.assertTrue(migration.is_file(), "Sync pull RPC migration is missing")
+        migration_sql = migration.read_text(encoding="utf-8")
+        bundle_sql = INSTALL_BUNDLE.read_text(encoding="utf-8")
+
+        for required in (
+            "get_sync_changes",
+            "security invoker",
+            "auth.uid() is null",
+            "public.is_org_member(p_organization_id)",
+            "p_after_change_id < 0",
+            "least(greatest(coalesce(p_limit, 200), 1), 500)",
+            "order by l.change_id",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required.lower(), migration_sql.lower())
+
+        self.assertIn(f"-- SOURCE: supabase/migrations/{migration_name}", bundle_sql)
+        self.assertIn("get_sync_changes", bundle_sql)
+
+
+if __name__ == "__main__":
     unittest.main()
