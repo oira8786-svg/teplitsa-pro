@@ -203,5 +203,30 @@ class MigrationManifestTests(unittest.TestCase):
         self.assertIn("get_sync_changes", bundle_sql)
 
 
+    def test_sync_change_log_keeps_delete_markers_without_row_payload(self) -> None:
+        migration = MIGRATIONS_DIR / "202612100001_sync_server_primitives.sql"
+        pull = MIGRATIONS_DIR / "202612170001_sync_pull_rpc.sql"
+        self.assertTrue(migration.is_file(), "Sync primitives migration is missing")
+        self.assertTrue(pull.is_file(), "Sync pull RPC migration is missing")
+        source = migration.read_text(encoding="utf-8").lower()
+        endpoint = pull.read_text(encoding="utf-8").lower()
+
+        for required in (
+            "operation in ('insert','update','delete')",
+            "if tg_op = 'delete' then",
+            "v_id := old.id",
+            "return old",
+            "after insert or update or delete",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, source)
+
+        for forbidden in ("payload jsonb", "row_data jsonb", "to_jsonb(old)", "to_jsonb(new)"):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, source)
+        self.assertIn("order by l.change_id", endpoint)
+        self.assertIn("security invoker", endpoint)
+
+
 if __name__ == "__main__":
     unittest.main()
